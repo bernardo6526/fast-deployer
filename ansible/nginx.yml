@@ -1,0 +1,159 @@
+---
+- name: Configure Nginx reverse proxy, load balancer, and HTTPS
+  hosts: vps
+  become: true
+  gather_facts: false
+
+  vars:
+    domain: "{{ lookup('env', 'DOMAIN') }}"
+    upstream_name: backend_servers
+    # Leave empty for default round-robin, or set to "least_conn" / "ip_hash"
+    load_balancer_method: ""
+    backend_servers:
+      - host: 127.0.0.1
+        port: 8001
+        max_fails: 3
+        fail_timeout: 30s
+      - host: 127.0.0.1
+        port: 8002
+        max_fails: 3
+        fail_timeout: 30s
+    # Optional email for Let's Encrypt account (leave empty to register without email)
+    certbot_email: "{{ lookup('env', 'CERTBOT_EMAIL') | default('', true) }}"
+    # Safely opens OpenSSH + Nginx Full before enabling UFW
+    enable_ufw: true
+    # Set to true if you want to remove Nginx's default site on the raw IP
+    remove_default_site: false
+
+  pre_tasks:
+    - name: Validate required environment variables
+      ansible.builtin.assert:
+        that:
+          - ansible_host | length > 0
+          - domain | length > 0
+        fail_msg: "VPS_HOST and DOMAIN must be set in your environment or .env file."
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+  tasks:
+    - name: Install Nginx, Certbot, and UFW
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - certbot
+          - python3-certbot-nginx
+          - ufw
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure Nginx is enabled and started
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Check current UFW status
+      ansible.builtin.command: ufw status verbose
+      register: ufw_status
+      changed_when: false
+      check_mode: false
+      when: enable_ufw
+
+    - name: Allow SSH and Nginx Full through UFW
+      ansible.builtin.command: "ufw allow '{{ item }}'"
+      loop:
+        - OpenSSH
+        - Nginx Full
+      register: ufw_allow
+      changed_when: "'Skipping' not in ufw_allow.stdout"
+      when: enable_ufw
+
+    - name: Set UFW default incoming policy to deny
+      ansible.builtin.command: ufw default deny incoming
+      when:
+        - enable_ufw
+        - "'deny (incoming)' not in ufw_status.stdout"
+
+    - name: Enable UFW firewall
+      ansible.builtin.command: ufw --force enable
+      when:
+        - enable_ufw
+        - "'Status: active' not in ufw_status.stdout"
+
+    - name: Remove default Nginx site (optional)
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      when: remove_default_site
+      notify: Validate and reload Nginx
+
+    - name: Check if Let's Encrypt certificate already exists
+      ansible.builtin.stat:
+        path: "/etc/letsencrypt/live/{{ domain }}/fullchain.pem"
+      register: letsencrypt_cert
+
+    - name: Deploy HTTP Nginx config (bootstrap before issuing certificate)
+      ansible.builtin.template:
+        src: templates/nginx-site.conf.j2
+        dest: "/etc/nginx/sites-available/{{ domain }}"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        ssl_enabled: false
+      when: not letsencrypt_cert.stat.exists
+      notify: Validate and reload Nginx
+
+    - name: Enable Nginx site symlink
+      ansible.builtin.file:
+        src: "/etc/nginx/sites-available/{{ domain }}"
+        dest: "/etc/nginx/sites-enabled/{{ domain }}"
+        state: link
+      notify: Validate and reload Nginx
+
+    - name: Apply bootstrap Nginx config before running Certbot
+      ansible.builtin.meta: flush_handlers
+      when: not letsencrypt_cert.stat.exists
+
+    - name: Obtain Let's Encrypt certificate via Certbot
+      ansible.builtin.command: >-
+        certbot certonly --nginx
+        --non-interactive
+        --agree-tos
+        --deploy-hook "systemctl reload nginx"
+        {{ ('--email ' + certbot_email) if certbot_email else '--register-unsafely-without-email' }}
+        -d {{ domain }}
+      args:
+        creates: "/etc/letsencrypt/live/{{ domain }}/fullchain.pem"
+      when: not letsencrypt_cert.stat.exists
+
+    - name: Deploy HTTPS + load balancer Nginx config
+      ansible.builtin.template:
+        src: templates/nginx-site.conf.j2
+        dest: "/etc/nginx/sites-available/{{ domain }}"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        ssl_enabled: true
+      notify: Validate and reload Nginx
+
+    - name: Ensure Certbot auto-renewal timer is enabled
+      ansible.builtin.systemd:
+        name: certbot.timer
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Validate Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      listen: Validate and reload Nginx
+
+    - name: Reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+      listen: Validate and reload Nginx

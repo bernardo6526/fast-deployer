@@ -1,0 +1,17 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# SSH keys & certificates
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Ansible artifacts
+*.retry
+
+# Python
+__pycache__/
+*.pyc
