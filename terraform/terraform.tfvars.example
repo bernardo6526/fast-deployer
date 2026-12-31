@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored) to customize VPS/DNS variables locally.
+# Leave create_vps = false to manage DNS records only.
+
+create_vps         = false
+vps_plan           = "hostingercom-vps-kvm2-usd-1m"
+vps_data_center_id = 13
+vps_template_id    = 1002
+vps_hostname       = ""
+subdomains         = []
+dns_ttl            = 14400

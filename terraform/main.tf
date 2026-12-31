@@ -10,7 +10,7 @@ resource "hostinger_vps_ssh_key" "deploy" {
   key  = var.ssh_public_key
 }
 
-# Optional: provision a new Hostinger VPS (disabled by default via create_vps = false)
+# Optional: provision or track a Hostinger VPS (disabled by default via create_vps = false)
 resource "hostinger_vps" "main" {
   count = var.create_vps ? 1 : 0
 
@@ -19,6 +19,10 @@ resource "hostinger_vps" "main" {
   template_id    = var.vps_template_id
   hostname       = var.vps_hostname != "" ? var.vps_hostname : var.domain
   ssh_key_ids    = length(hostinger_vps_ssh_key.deploy) > 0 ? [hostinger_vps_ssh_key.deploy[0].id] : []
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Apex domain A record (@ -> VPS IPv4)

@@ -44,6 +44,7 @@ run "provision_new_vps_with_ssh_key" {
     hostinger_api_token = "mock-token"
     domain              = "example.com"
     create_vps          = true
+    vps_hostname        = ""
     ssh_public_key      = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTerraformUnitTest test@local"
   }
 
