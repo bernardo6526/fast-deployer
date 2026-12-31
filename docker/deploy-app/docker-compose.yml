@@ -1,0 +1,72 @@
+# Local testing / single-host orchestration harness for the decoupled deploy-app microservices.
+# Run from repo root:
+#   docker compose -f docker/deploy-app/docker-compose.yml --env-file .env up --build
+
+services:
+  deploy-queue:
+    build:
+      context: ../..
+      dockerfile: docker/deploy-app/deploy-queue/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  deploy-api:
+    build:
+      context: ../..
+      dockerfile: docker/deploy-app/deploy-api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      PORT: 3000
+      REDIS_URL: ${REDIS_URL:-redis://deploy-queue:6379}
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/fast_deployer}
+    ports:
+      - "${DEPLOY_API_PORT:-3000}:3000"
+    depends_on:
+      deploy-queue:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  deploy-worker:
+    build:
+      context: ../..
+      dockerfile: docker/deploy-app/deploy-worker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://deploy-queue:6379}
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/fast_deployer}
+    depends_on:
+      deploy-queue:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+  mongo_data:

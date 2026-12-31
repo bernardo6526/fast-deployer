@@ -1,0 +1,58 @@
+---
+- name: Ensure Docker Engine, Docker Compose, and Git are ready on VPS
+  hosts: vps
+  become: true
+  gather_facts: false
+
+  vars:
+    remote_apps_dir: /opt/fast-deployer/apps
+
+  pre_tasks:
+    - name: Validate required environment variables
+      ansible.builtin.assert:
+        that:
+          - ansible_host | length > 0
+        fail_msg: "VPS_HOST must be set in your environment or .env file."
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+  tasks:
+    - name: Install Git
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Check if Docker is already installed
+      ansible.builtin.command: which docker
+      register: docker_bin
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Install Docker (Ubuntu packages) if not already installed
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+          - docker-buildx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: docker_bin.rc != 0
+
+    - name: Ensure Docker daemon is enabled and running
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Ensure managed apps directory exists
+      ansible.builtin.file:
+        path: "{{ remote_apps_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"

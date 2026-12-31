@@ -1,0 +1,25 @@
+{
+  "name": "@fast-deployer/deploy-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RESTful Express API producer for fast-deployer",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fast-deployer/deploy-queue": "file:../deploy-queue",
+    "bullmq": "^5.34.0",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "mongoose": "^8.9.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.3"
+  }
+}
