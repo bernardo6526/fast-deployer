@@ -156,6 +156,14 @@ Make sure `DEPLOY_API_SECRET` is set in `.env`, then run from the repo root:
 docker compose -f docker/deploy-app/docker-compose.yml --env-file .env up --build
 ```
 
+### 3. Deploy `deploy-app` onto your VPS (for GitHub Actions / remote access)
+
+Deploys the stack to `/opt/fast-deployer/control-plane` on your VPS and exposes `deploy-api` over HTTPS at `https://deployer.<DOMAIN>` (customizable via `DEPLOYER_SUBDOMAIN`):
+
+```powershell
+docker run --rm --env-file .env -v "${PWD}:/workspace:ro" fast-deployer-ansible ansible-playbook deploy-app.yml
+```
+
 Or build each microservice image independently from the repo root:
 
 ```bash

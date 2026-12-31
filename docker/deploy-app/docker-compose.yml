@@ -39,7 +39,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://deploy-queue:6379}
       MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/fast_deployer}
     ports:
-      - "${DEPLOY_API_PORT:-3000}:3000"
+      - "127.0.0.1:${DEPLOY_API_PORT:-3000}:3000"
     depends_on:
       deploy-queue:
         condition: service_healthy
