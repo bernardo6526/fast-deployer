@@ -12,6 +12,16 @@ id_ed25519*
 # Ansible artifacts
 *.retry
 
+# Terraform artifacts & state (never commit state or tfvars)
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+crash.*.log
+
 # Python
 __pycache__/
 *.pyc
